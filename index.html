@@ -159,7 +159,8 @@ animation: glassPop 0.5s ease;
     import { auth, db, googleProvider, signInWithEmailAndPassword, createUserWithEmailAndPassword, signInWithPopup, doc, setDoc } from "./assets/js/firebase-config.js";
     import { sendPasswordResetEmail, setPersistence, browserLocalPersistence, browserSessionPersistence, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
 
-    const ADMIN_EMAIL = "const.abrar@gmail.com";
+    // Admin panel is NO longer auto-opened from login.
+    // Open only via secret URL while logged in as admin + PIN.
 
     let pendingAuthAction = null;
     let pendingCredentials = {};
@@ -175,16 +176,12 @@ animation: glassPop 0.5s ease;
         await setPersistence(auth, stayLoggedIn ? browserLocalPersistence : browserSessionPersistence);
     }
 
-    // Smart redirect: Admin email → Admin Panel, others → Dashboard
+    // Everyone (including admin account) goes to user dashboard after login.
+    // Admin panel is at a secret path only.
     function redirectAfterLogin(user) {
-        if (user && user.email && user.email.toLowerCase() === ADMIN_EMAIL.toLowerCase()) {
-            window.location.replace("/core-x9f2/");
-        } else {
-            window.location.replace("dashboard/");
-        }
+        window.location.replace("dashboard/");
     }
 
-    // Auto redirect if already logged in
     onAuthStateChanged(auth, (user) => {
         if (user) {
             redirectAfterLogin(user);
@@ -254,7 +251,6 @@ animation: glassPop 0.5s ease;
                 }, { merge: true });
             }
 
-            // Smart redirect based on email
             redirectAfterLogin(loggedInUser);
 
         } catch (error) {
