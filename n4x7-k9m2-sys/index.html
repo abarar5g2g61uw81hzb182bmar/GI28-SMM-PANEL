@@ -1,1 +1,274 @@
-PLACEHOLDER
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>System Console</title>
+<link rel="stylesheet" href="../assets/css/global.css">
+<style>
+#pinScreen{position:fixed;inset:0;background:var(--bg-color);z-index:9999;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.pin-display{display:flex;gap:10px;margin-bottom:40px}
+.pin-dot{width:14px;height:14px;border-radius:50%;background:var(--bg-color);box-shadow:inset 3px 3px 6px var(--shadow-dark),inset -3px -3px 6px var(--shadow-light)}
+.pin-dot.filled{background:var(--primary-color)}
+.keypad{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.key-btn{width:64px;height:64px;border-radius:50%;font-size:20px;font-weight:700}
+#adminApp{display:none;padding:20px;max-width:1100px;margin:0 auto}
+#adminApp.active{display:block}
+.admin-tab{padding:12px 16px;margin:8px 0;border-radius:12px;cursor:pointer;font-weight:600}
+.admin-tab.active{color:var(--primary-color)}
+.module{display:none}.module.active{display:block}
+.shake-error{animation:shake .4s ease-in-out}
+@keyframes shake{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-8px)}40%,80%{transform:translateX(8px)}}
+.neu-card{border-radius:16px;padding:16px;margin-bottom:12px;background:var(--bg-color);box-shadow:6px 6px 12px var(--shadow-dark),-6px -6px 12px var(--shadow-light)}
+</style>
+</head>
+<body>
+<div id="gateBlank" style="position:fixed;inset:0;background:var(--bg-color);z-index:10000"></div>
+<div id="pinScreen" style="visibility:hidden;opacity:0">
+  <h1 class="brand-logo" style="font-size:28px;margin-bottom:8px">SECURE</h1>
+  <p class="text-muted" style="margin-bottom:32px;font-size:12px;letter-spacing:2px">Authorized access only</p>
+  <div class="pin-display" id="pinDots">
+    <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+    <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+    <div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div><div class="pin-dot"></div>
+  </div>
+  <div class="keypad">
+    <button class="neu-btn key-btn" onclick="addPinDigit('1')">1</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('2')">2</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('3')">3</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('4')">4</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('5')">5</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('6')">6</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('7')">7</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('8')">8</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('9')">9</button>
+    <button class="neu-btn key-btn" onclick="clearPin()" style="font-size:12px">CLR</button>
+    <button class="neu-btn key-btn" onclick="addPinDigit('0')">0</button>
+    <button class="neu-btn key-btn" onclick="removePinDigit()" style="font-size:12px">DEL</button>
+  </div>
+  <p id="pinErrorMsg" style="color:#ff4444;font-size:12px;margin-top:16px;opacity:0">INCORRECT PIN</p>
+</div>
+
+<div id="adminApp">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:20px">
+    <h2 class="brand-logo">GI28 <span style="color:#ff4444;font-size:12px">ADMIN</span></h2>
+    <button class="neu-btn" onclick="lockAdmin()">Lock</button>
+  </div>
+  <p class="text-muted" style="font-size:12px" id="adminUserEmail">...</p>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0">
+    <button class="neu-btn admin-tab active" onclick="switchTab('dash',this)">Dashboard</button>
+    <button class="neu-btn admin-tab" onclick="switchTab('users',this)">Users</button>
+    <button class="neu-btn admin-tab" onclick="switchTab('orders',this)">Orders</button>
+    <button class="neu-btn admin-tab" onclick="switchTab('wallets',this)">Wallets/UTR</button>
+    <button class="neu-btn admin-tab" onclick="switchTab('services',this)">Services</button>
+  </div>
+  <div id="dash" class="module active">
+    <div class="neu-card"><h4 class="text-muted" style="font-size:11px">TOTAL USERS</h4><span id="totalUsersStat" style="font-size:24px;font-weight:700">0</span></div>
+    <div class="neu-card">
+      <h3 class="text-primary">Change PIN</h3>
+      <div style="display:flex;gap:10px;margin-top:8px">
+        <input type="password" id="newAdminPin" class="neu-input" placeholder="New 10-digit PIN" maxlength="10">
+        <button class="neu-btn" onclick="changeMasterPin()">Save</button>
+      </div>
+      <p class="text-muted" style="font-size:11px;margin-top:8px">PIN only in Firestore admin/settings.master_pin — never in source code.</p>
+    </div>
+  </div>
+  <div id="users" class="module"><div class="neu-card" id="adminUsersList">Loading...</div></div>
+  <div id="orders" class="module"><div class="neu-card" id="adminOrdersList">Loading...</div></div>
+  <div id="wallets" class="module"><div class="neu-card" id="adminUtrList">Loading...</div></div>
+  <div id="services" class="module"><div class="neu-card" id="adminServicesList">Loading...</div></div>
+</div>
+
+<script type="module">
+import { auth, db, doc, getDoc, setDoc, collection, getDocs } from "../assets/js/firebase-config.js";
+import { onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.1/firebase-auth.js";
+
+const ADMIN_EMAIL = "const.abrar@gmail.com";
+const UNLOCK_KEY = "gi28_admin_unlock_v2";
+const UNLOCK_TTL_MS = 30 * 60 * 1000;
+
+function isUnlockValid() {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(UNLOCK_KEY) || "null");
+    if (!data || !data.ts || !data.uid) return false;
+    if (Date.now() - data.ts > UNLOCK_TTL_MS) { sessionStorage.removeItem(UNLOCK_KEY); return false; }
+    return true;
+  } catch (e) { return false; }
+}
+function setUnlock(uid) { sessionStorage.setItem(UNLOCK_KEY, JSON.stringify({ uid: uid, ts: Date.now() })); }
+function clearUnlock() { sessionStorage.removeItem(UNLOCK_KEY); }
+
+function showPin() {
+  document.getElementById("gateBlank").style.display = "none";
+  document.getElementById("pinScreen").style.visibility = "visible";
+  document.getElementById("pinScreen").style.opacity = "1";
+  document.getElementById("adminApp").classList.remove("active");
+}
+function unlockUI() {
+  document.getElementById("gateBlank").style.display = "none";
+  document.getElementById("pinScreen").style.visibility = "hidden";
+  document.getElementById("pinScreen").style.opacity = "0";
+  document.getElementById("adminApp").classList.add("active");
+  loadDash();
+}
+
+onAuthStateChanged(auth, (user) => {
+  if (!user || !user.email) {
+    clearUnlock();
+    window.location.replace("../");
+    return;
+  }
+  if (user.email.toLowerCase().trim() !== ADMIN_EMAIL.toLowerCase()) {
+    clearUnlock();
+    alert("Access denied.");
+    window.location.replace("../");
+    return;
+  }
+  document.getElementById("adminUserEmail").innerText = user.email;
+  if (isUnlockValid()) unlockUI();
+  else showPin();
+});
+
+let currentPin = "", isChecking = false, pinFailCount = 0;
+window.addPinDigit = (d) => {
+  if (isChecking || currentPin.length >= 10) return;
+  currentPin += d;
+  updateDots();
+  if (currentPin.length === 10) verifyPin();
+};
+window.removePinDigit = () => {
+  if (isChecking || !currentPin.length) return;
+  currentPin = currentPin.slice(0, -1);
+  updateDots();
+};
+window.clearPin = () => {
+  if (isChecking) return;
+  currentPin = "";
+  updateDots();
+  document.getElementById("pinErrorMsg").style.opacity = "0";
+};
+function updateDots() {
+  document.querySelectorAll(".pin-dot").forEach((dot, i) => {
+    dot.classList.toggle("filled", i < currentPin.length);
+  });
+}
+async function verifyPin() {
+  isChecking = true;
+  try {
+    if (pinFailCount >= 5) {
+      alert("Too many attempts. Wait 60s.");
+      setTimeout(() => { pinFailCount = 0; isChecking = false; clearPin(); }, 60000);
+      return;
+    }
+    const snap = await getDoc(doc(db, "admin", "settings"));
+    if (!snap.exists() || !snap.data().master_pin) {
+      alert("PIN not set in Firestore. Set admin/settings.master_pin first.");
+      clearPin(); isChecking = false; return;
+    }
+    if (currentPin === String(snap.data().master_pin)) {
+      pinFailCount = 0;
+      if (auth.currentUser) setUnlock(auth.currentUser.uid);
+      unlockUI();
+      isChecking = false;
+    } else {
+      pinFailCount++;
+      document.getElementById("pinDots").classList.add("shake-error");
+      document.getElementById("pinErrorMsg").style.opacity = "1";
+      setTimeout(() => {
+        document.getElementById("pinDots").classList.remove("shake-error");
+        clearPin(); isChecking = false;
+      }, 500);
+    }
+  } catch (e) {
+    console.error(e);
+    alert("DB Error");
+    clearPin(); isChecking = false;
+  }
+}
+window.lockAdmin = () => {
+  clearUnlock();
+  document.getElementById("adminApp").classList.remove("active");
+  showPin();
+  clearPin();
+};
+window.switchTab = (id, el) => {
+  document.querySelectorAll(".admin-tab").forEach(t => t.classList.remove("active"));
+  el.classList.add("active");
+  document.querySelectorAll(".module").forEach(m => m.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if (id === "users") loadUsers();
+  if (id === "orders") loadOrders();
+  if (id === "wallets") loadWallets();
+  if (id === "services") loadServices();
+  if (id === "dash") loadDash();
+};
+async function loadDash() {
+  try {
+    const snap = await getDocs(collection(db, "users"));
+    document.getElementById("totalUsersStat").innerText = snap.size;
+  } catch (e) {}
+}
+async function loadUsers() {
+  const c = document.getElementById("adminUsersList");
+  c.innerHTML = "Loading...";
+  try {
+    const snap = await getDocs(collection(db, "users"));
+    c.innerHTML = "";
+    snap.forEach(d => {
+      const u = d.data();
+      c.innerHTML += "<div class=\"neu-card\"><b>" + (u.username||"User") + "</b><br><span class=\"text-muted\" style=\"font-size:12px\">" + (u.email||"") + "</span><br>Bal: " + (u.wallet_balance||0) + "</div>";
+    });
+  } catch (e) { c.innerHTML = "Error"; }
+}
+async function loadOrders() {
+  const c = document.getElementById("adminOrdersList");
+  c.innerHTML = "Loading...";
+  try {
+    const snap = await getDocs(collection(db, "orders"));
+    c.innerHTML = "";
+    if (snap.empty) c.innerHTML = "No orders";
+    snap.forEach(d => {
+      const o = d.data();
+      c.innerHTML += "<div class=\"neu-card\">#" + d.id.slice(0,8) + " · " + (o.service_name||"") + " · <b>" + (o.status||"") + "</b></div>";
+    });
+  } catch (e) { c.innerHTML = "Error"; }
+}
+async function loadWallets() {
+  const c = document.getElementById("adminUtrList");
+  c.innerHTML = "Loading...";
+  try {
+    const snap = await getDocs(collection(db, "utr_requests"));
+    c.innerHTML = "";
+    if (snap.empty) c.innerHTML = "No UTR requests";
+    snap.forEach(d => {
+      const u = d.data();
+      c.innerHTML += "<div class=\"neu-card\">" + (u.email||u.user_email||"") + " · " + (u.amount||"") + " · " + (u.status||"pending") + "</div>";
+    });
+  } catch (e) { c.innerHTML = "No data / Error"; }
+}
+async function loadServices() {
+  const c = document.getElementById("adminServicesList");
+  c.innerHTML = "Loading...";
+  try {
+    const snap = await getDocs(collection(db, "services"));
+    c.innerHTML = "<p class=\"text-muted\">" + snap.size + " services</p>";
+    let i = 0;
+    snap.forEach(d => {
+      if (i++ > 30) return;
+      const s = d.data();
+      c.innerHTML += "<div class=\"neu-card\" style=\"font-size:13px\">" + (s.title||s.name||d.id) + " · " + (s.price||"") + "</div>";
+    });
+  } catch (e) { c.innerHTML = "Error"; }
+}
+window.changeMasterPin = async () => {
+  const pin = document.getElementById("newAdminPin").value.trim();
+  if (!/^\d{10}$/.test(pin)) return alert("PIN must be exactly 10 digits");
+  if (!confirm("Change master PIN?")) return;
+  await setDoc(doc(db, "admin", "settings"), { master_pin: pin }, { merge: true });
+  alert("PIN updated in Firestore");
+  document.getElementById("newAdminPin").value = "";
+};
+</script>
+</body>
+</html>
